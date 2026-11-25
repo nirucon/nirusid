@@ -33,6 +33,11 @@ fn main() {
         match a.as_str() {
             "--version" | "-V" => {
                 println!("NIRUSID {}", env!("CARGO_PKG_VERSION"));
+                println!(
+                    "libsidplayfp {} with {}",
+                    nirusid::engine::library_version(),
+                    nirusid::engine::emulation()
+                );
                 return;
             }
             "--help" | "-h" => {

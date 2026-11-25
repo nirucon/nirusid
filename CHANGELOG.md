@@ -5,7 +5,8 @@
 The first release: a SID music player for NIRUX, as an extra.
 
 - libsidplayfp with reSIDfp through a small C++ shim, for libsidplayfp 2.6
-  to 3.x (both play interfaces). Sound through pw-cat, pacat or aplay.
+  to 3.x (both play interfaces), or SIDLite where libsidplayfp 3.x was built
+  without libresidfp (Void). Sound through pw-cat, pacat or aplay.
 - Play, pause, stop, next and previous tune and subtune, seeking, repeat one
   or all, shuffle, volume, per-voice mute for up to three chips, chip model
   and clock overrides.

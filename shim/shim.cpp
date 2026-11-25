@@ -17,7 +17,25 @@
 #include <sidplayfp/SidInfo.h>
 #include <sidplayfp/SidTune.h>
 #include <sidplayfp/SidTuneInfo.h>
+// reSIDfp is the emulation NIRUSID wants. Since 3.0 libsidplayfp builds it
+// only against the separate libresidfp, and a distribution may leave it out
+// (Void's 3.1.2 ships only SIDLite), so fall back to SIDLite then.
+#if defined(__has_include)
+#if __has_include(<sidplayfp/builders/residfp.h>)
 #include <sidplayfp/builders/residfp.h>
+#define NS_BUILDER ReSIDfpBuilder
+#define NS_BUILDER_NAME "reSIDfp"
+#elif __has_include(<sidplayfp/builders/sidlite.h>)
+#include <sidplayfp/builders/sidlite.h>
+#define NS_BUILDER SIDLiteBuilder
+#define NS_BUILDER_NAME "SIDLite"
+#endif
+#endif
+#ifndef NS_BUILDER
+#include <sidplayfp/builders/residfp.h>
+#define NS_BUILDER ReSIDfpBuilder
+#define NS_BUILDER_NAME "reSIDfp"
+#endif
 
 #include <cstdint>
 #include <cstdio>
@@ -36,7 +54,7 @@
 
 struct ns_player {
     sidplayfp engine;
-    ReSIDfpBuilder builder;
+    NS_BUILDER builder;
     SidTune *tune;
     std::string error;
     std::vector<uint8_t> kernal, basic, chargen;
@@ -47,7 +65,7 @@ struct ns_player {
     size_t fifo_at;
     std::vector<short> mixbuf;
 #endif
-    ns_player() : builder("NIRUSID reSIDfp"), tune(nullptr), created(false) {
+    ns_player() : builder("NIRUSID " NS_BUILDER_NAME), tune(nullptr), created(false) {
 #ifdef NS_NEW_PLAY
         fifo_at = 0;
 #endif
@@ -78,6 +96,11 @@ void ns_free(ns_player *p) {
 
 const char *ns_error(const ns_player *p) {
     return p->error.c_str();
+}
+
+// The SID emulation this build uses: "reSIDfp" or "SIDLite".
+const char *ns_engine(void) {
+    return NS_BUILDER_NAME;
 }
 
 const char *ns_version(void) {

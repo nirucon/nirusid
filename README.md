@@ -237,6 +237,11 @@ the path in the M3U files; other players ignore it.
   `play(buffer, count)` and `fastForward` up to 2.14, and `play(cycles)` with
   `mix()` from 2.15 and in 3.x. NIRUSID's own HVSC MD5 (both methods) is
   checked against libsidplayfp's in the tests.
+- **reSIDfp or SIDLite.** Since 3.0 libsidplayfp has reSIDfp only when it is
+  built with the separate libresidfp. Void's libsidplayfp 3.1.2 is built
+  without it and has only SIDLite, a lighter emulation, so NIRUSID uses
+  SIDLite there; Arch, Debian and Ubuntu have reSIDfp. `nirusid --version`
+  shows which one a build uses.
 - **Registers.** `sidplayfp::getSidStatus` (libsidplayfp 2.2 and newer)
   returns the last value written to each of the 32 registers of each chip.
   After every 10 ms block NIRUSID stores those registers with the block's

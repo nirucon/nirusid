@@ -11,6 +11,7 @@ extern "C" {
     fn ns_free(p: *mut NsPlayer);
     fn ns_error(p: *const NsPlayer) -> *const c_char;
     fn ns_version() -> *const c_char;
+    fn ns_engine() -> *const c_char;
     fn ns_set_roms(p: *mut NsPlayer, kernal: *const u8, basic: *const u8, chargen: *const u8);
     fn ns_load(
         p: *mut NsPlayer,
@@ -71,6 +72,14 @@ pub fn mute_flag_is_audible() -> bool {
 /// The libsidplayfp version NIRUSID was built against.
 pub fn library_version() -> String {
     unsafe { CStr::from_ptr(ns_version()) }
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// The SID emulation of this build: "reSIDfp", or "SIDLite" where the
+/// distribution's libsidplayfp 3.x was built without libresidfp.
+pub fn emulation() -> String {
+    unsafe { CStr::from_ptr(ns_engine()) }
         .to_string_lossy()
         .into_owned()
 }
@@ -286,6 +295,7 @@ mod tests {
         let swing = *buf.iter().max().unwrap() as i32 - *buf.iter().min().unwrap() as i32;
         assert!(swing > 1000, "silent after unmute and seek: {swing}");
         assert!(!library_version().is_empty());
+        assert!(["reSIDfp", "SIDLite"].contains(&emulation().as_str()));
     }
 
     #[test]
