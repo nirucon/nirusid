@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=NIRUSID
+GenericName=SID Music Player
+Comment=Play Commodore 64 SID music with raster bars and a chip view
+Exec=nirusid %F
+Icon=nirusid
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+MimeType=audio/prs.sid;audio/x-sid;audio/x-psid;audio/sidtune;
+Keywords=sid;c64;commodore;hvsc;chiptune;music;player;
+StartupNotify=false
+StartupWMClass=nirusid
