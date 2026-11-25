@@ -144,8 +144,11 @@ if [[ $DEFAULT == 1 ]] && command -v xdg-mime >/dev/null 2>&1; then
     before=""
     for t in $MIME_TYPES; do
       now="$(xdg-mime query default "$t" 2>/dev/null || true)"
+      # Without an explicit default xdg-mime names the first program that
+      # declares the type, which is NIRUSID itself once it is installed.
+      [[ $now == nirusid.desktop ]] && now=""
       before+="$t=${now:-none}"$'\n'
-      [[ $now == nirusid.desktop ]] || xdg-mime default nirusid.desktop "$t" 2>/dev/null || true
+      xdg-mime default nirusid.desktop "$t" 2>/dev/null || true
     done
     printf '%s' "$before" > "$MIME_RECORD"
     printf "%s✓%s NIRUSID now opens SID files (before: %s)\n" "$G" "$N" "$(tr '\n' ' ' < "$MIME_RECORD")"

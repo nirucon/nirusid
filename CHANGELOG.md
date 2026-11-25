@@ -1,5 +1,10 @@
 # Changelog
 
+# NIRUSID 0.1.1
+
+- The installer sets NIRUSID as the explicit default for SID files and no
+  longer records NIRUSID itself as the player that opened them before.
+
 # NIRUSID 0.1.0
 
 The first release: a SID music player for NIRUX, as an extra.
