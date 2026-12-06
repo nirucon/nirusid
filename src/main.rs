@@ -19,6 +19,7 @@ Settings: ~/.config/nirusid/config.toml (F2 in the window).
 Press ? in the window for every key.";
 
 fn main() {
+    nirukit::app::init("nirusid");
     let started = std::time::Instant::now();
     // libsidplayfp builds its filter tables with OpenMP. Its idle worker
     // threads would otherwise spin after that; let them sleep instead.
@@ -119,9 +120,13 @@ fn main() {
         title: "NIRUSID",
         class: "nirusid",
         size: (1120, 760),
+        pos: (0, 0),
         min: (640, 480),
-        timing_env: "NIRUSID_TIMING",
+        kind: gui::x::Kind::Normal,
         icon: gui::icons,
+        watch: Vec::new(),
+        claim: None,
+        conn: None,
     };
     if let Err(e) = gui::shell::run(&mut app, opts, started) {
         eprintln!("nirusid: display/window initialization failed: {e}");

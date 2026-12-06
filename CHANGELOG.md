@@ -1,5 +1,15 @@
 # Changelog
 
+# NIRUSID 0.1.2
+
+- The window toolkit comes from NIRUKIT 0.2.0, the crate shared by the
+  NIRUX GUI apps, instead of an old copy of its own. The window looks the
+  same (checked with golden images of every view in three themes).
+- Drawn tile by tile into shared memory instead of a framebuffer of the
+  whole window: 5 MB less memory, same CPU while music plays.
+- Picks up the kit's newer text code (memory-mapped font, cached
+  `fc-match`), the keyboard layout reload and the window-close handling.
+
 # NIRUSID 0.1.1
 
 - The installer sets NIRUSID as the explicit default for SID files and no

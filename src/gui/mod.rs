@@ -1,15 +1,9 @@
-//! The NIRU X11 toolkit as NIRUSID uses it: a software canvas, text in the
-//! theme font and an 8x8 pixel font, the NIRUX theme, and the event loop.
-//! The canvas, X, text and theme modules are shared by copy with the other
-//! NIRU tools (NIRUGAME, NIRUFM), so not every function is used here.
+//! The NIRU X11 toolkit comes from NIRUKIT (the crate shared by the NIRUX
+//! GUI apps); NIRUSID adds its painter (labels, bars, PETSCII) and its
+//! window icons.
 #![allow(dead_code)]
-pub mod canvas;
 pub mod paint;
-pub mod pixfont;
-pub mod shell;
-pub mod text;
-pub mod theme;
-pub mod x;
+pub use nirukit::{canvas, pixfont, shell, text, theme, x};
 
 use canvas::{Canvas, Rect};
 use theme::{blend, Palette};
@@ -39,7 +33,7 @@ pub fn icons(p: &Palette) -> Vec<(u32, u32, Vec<u32>)> {
                 scale,
                 p.foreground,
             );
-            let argb = cv.px.iter().map(|v| 0xff00_0000 | v).collect();
+            let argb = cv.pixels().iter().map(|v| 0xff00_0000 | v).collect();
             (s, s, argb)
         })
         .collect()

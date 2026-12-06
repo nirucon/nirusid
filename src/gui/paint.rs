@@ -108,8 +108,7 @@ impl Painter<'_> {
         self.cv.set_clip(r);
     }
     pub fn unclip(&mut self) {
-        let (w, h) = (self.cv.w, self.cv.h);
-        self.cv.set_clip(Rect::new(0, 0, w, h));
+        self.cv.unclip();
     }
 
     /// Body text with its top at `y`; returns the width.

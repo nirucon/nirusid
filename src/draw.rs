@@ -112,27 +112,54 @@ impl SidApp {
         }
     }
 
-    pub fn render(&mut self, f: &mut Frame, full: bool) -> Vec<Rect> {
-        if !full && self.overlay != Overlay::None {
-            return Vec::new();
+    /// The player's state for one redraw, read once so every tile of the
+    /// frame shows the same moment.
+    pub fn snapshot(&mut self) {
+        let sh = player::lock(&self.player.shared);
+        let cur = sh.current(self.cfg.av_delay_ms).copied();
+        let played = sh.played_frame(self.cfg.av_delay_ms);
+        let horizon = 4 * sh.status.rate.max(1) as u64;
+        let roll: Vec<Snap> = sh
+            .snaps
+            .iter()
+            .filter(|s| s.frame <= played && s.frame + horizon >= played)
+            .copied()
+            .collect();
+        self.frame_snap = Some((sh.status.clone(), cur, roll));
+    }
+
+    /// The animated parts (time, raster, chips, roll): what a partial
+    /// redraw paints. None while an overlay covers them.
+    pub fn anim_rects(&self, out: &mut Vec<Rect>) {
+        if self.overlay != Overlay::None {
+            return;
         }
+        let lay = layout(self.win.0, self.win.1, self.cfg.visuals);
+        out.push(lay.time);
+        out.extend(lay.raster);
+        out.extend(lay.chips);
+        out.extend(lay.roll);
+    }
+
+    /// Draw what falls into the canvas's tile: everything in a full redraw,
+    /// else only the animated parts the tile touches. Each part paints its
+    /// whole rectangle, so a fresh tile needs nothing from the last frame.
+    pub fn render(&mut self, f: &mut Frame) {
+        let full = self.full_pass;
+        if !full && self.overlay != Overlay::None {
+            return;
+        }
+        let tile = f.cv.clip();
+        let touches = |r: Rect| !r.intersect(&tile).is_empty();
         let colors = self.colors(f);
         let body = f.text.size(f.theme.font_px);
         let small = f.text.size((f.theme.font_px * 0.86).round().max(9.0));
-        let (w, h) = (f.cv.w, f.cv.h);
-        let lay = layout(w, h, self.cfg.visuals);
-        let (st, cur, roll) = {
-            let sh = player::lock(&self.player.shared);
-            let cur = sh.current(self.cfg.av_delay_ms).copied();
-            let played = sh.played_frame(self.cfg.av_delay_ms);
-            let horizon = 4 * sh.status.rate.max(1) as u64;
-            let roll: Vec<Snap> = sh
-                .snaps
-                .iter()
-                .filter(|s| s.frame <= played && s.frame + horizon >= played)
-                .copied()
-                .collect();
-            (sh.status.clone(), cur, roll)
+        let lay = layout(self.win.0, self.win.1, self.cfg.visuals);
+        if self.frame_snap.is_none() {
+            self.snapshot();
+        }
+        let Some((st, cur, roll)) = self.frame_snap.take() else {
+            return;
         };
         let mut p = Painter {
             cv: f.cv,
@@ -142,9 +169,7 @@ impl SidApp {
             small,
             petscii: self.cfg.petscii(),
         };
-        let mut rects = Vec::new();
         if full {
-            self.hits.clear();
             p.fill(lay.frame, p.c.frame);
             p.fill(lay.inner, p.c.screen);
             self.draw_header(&mut p, &lay);
@@ -152,23 +177,22 @@ impl SidApp {
             self.draw_lower(&mut p, &lay);
             self.draw_footer(&mut p, &lay, &st);
         }
-        rects.push(self.draw_time(&mut p, &lay, &st, cur.as_ref()));
-        if let Some(r) = lay.raster {
+        if full || touches(lay.time) {
+            self.draw_time(&mut p, &lay, &st, cur.as_ref());
+        }
+        if let Some(r) = lay.raster.filter(|&r| full || touches(r)) {
             self.draw_raster(&mut p, r, &st, cur.as_ref());
-            rects.push(r);
         }
-        if let Some(r) = lay.chips {
+        if let Some(r) = lay.chips.filter(|&r| full || touches(r)) {
             self.draw_chips(&mut p, r, &st, cur.as_ref(), full);
-            rects.push(r);
         }
-        if let Some(r) = lay.roll {
+        if let Some(r) = lay.roll.filter(|&r| full || touches(r)) {
             self.draw_roll(&mut p, r, &st, &roll);
-            rects.push(r);
         }
         if full {
             self.draw_overlay(&mut p, &lay);
         }
-        rects
+        self.frame_snap = Some((st, cur, roll));
     }
 
     // ------------------------------------------------------------ header

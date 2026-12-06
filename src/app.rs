@@ -2,6 +2,8 @@
 //! `draw.rs`.
 use crate::gui::canvas::Rect;
 use crate::gui::shell::{self, App, Frame, KeyEv, Mouse, Redraw, Waker};
+use crate::gui::text::Text;
+use crate::gui::theme::Theme;
 use crate::gui::x::Pointer;
 use nirusid::config::{self, Config, Repeat};
 use nirusid::engine::{LoadOpts, Roms};
@@ -198,6 +200,15 @@ pub struct SidApp {
     pub seek_rect: Rect,
     pub frames_drawn: u64,
     last_second: u32,
+    /// The window size.
+    pub win: (i32, i32),
+    /// This redraw covers the whole window (see `App::full_redraw`).
+    pub full_pass: bool,
+    /// The player's state for the redraw being painted.
+    pub frame_snap: Option<(player::Status, Option<player::Snap>, Vec<player::Snap>)>,
+    /// The left button is down (a drag).
+    button1: bool,
+    title_text: String,
 }
 
 fn trace(s: &str) {
@@ -283,6 +294,11 @@ impl SidApp {
             seek_drag: false,
             seek_rect: Rect::default(),
             frames_drawn: 0,
+            win: (1120, 760),
+            full_pass: true,
+            frame_snap: None,
+            button1: false,
+            title_text: "NIRUSID".into(),
             last_second: u32::MAX,
             cfg,
         };
@@ -1646,9 +1662,42 @@ pub fn lock_status(p: &Player) -> player::Status {
 }
 
 impl App for SidApp {
-    fn draw(&mut self, f: &mut Frame, full: bool) -> Vec<Rect> {
+    fn prepare(&mut self, _text: &mut Text, _theme: &Theme) {
         self.frames_drawn += 1;
-        self.render(f, full)
+        self.full_pass = false;
+        self.snapshot();
+        let title = match &self.now {
+            Some(np) if !np.title.is_empty() => format!("{} - NIRUSID", np.title),
+            _ => "NIRUSID".into(),
+        };
+        if title != self.title_text {
+            self.title_text = title;
+        }
+    }
+
+    fn full_redraw(&mut self) {
+        self.full_pass = true;
+        self.hits.clear();
+    }
+
+    fn dirty(&mut self, out: &mut Vec<Rect>) {
+        self.anim_rects(out);
+    }
+
+    fn paint(&mut self, f: &mut Frame) {
+        self.render(f);
+    }
+
+    fn resize(&mut self, w: i32, h: i32) {
+        self.win = (w, h);
+    }
+
+    fn release(&mut self, _x: i32, _y: i32, button: u8) -> Redraw {
+        if button == 1 {
+            self.button1 = false;
+        }
+        self.seek_drag = false;
+        Redraw::None
     }
 
     fn key(&mut self, k: &KeyEv) -> Redraw {
@@ -1664,6 +1713,9 @@ impl App for SidApp {
     fn mouse(&mut self, m: Mouse) -> Redraw {
         match m {
             Mouse::Press { x, y, button } => {
+                if button == 1 {
+                    self.button1 = true;
+                }
                 if self.overlay != Overlay::None {
                     match self.hit_at(x, y) {
                         Some(Hit::Setting(i)) => return self.click_hit(Hit::Setting(i), x, false),
@@ -1706,14 +1758,10 @@ impl App for SidApp {
                     _ => Redraw::None,
                 }
             }
-            Mouse::Release { .. } => {
-                self.seek_drag = false;
-                Redraw::None
-            }
-            Mouse::Motion { x, y, dragging } => {
-                if dragging && self.seek_drag {
+            Mouse::Motion { x, y } => {
+                if self.button1 && self.seek_drag {
                     self.seek_at(x);
-                    return Redraw::Anim;
+                    return Redraw::Partial;
                 }
                 let h = self.hit_at(x, y);
                 if h != self.hover {
@@ -1927,7 +1975,7 @@ impl App for SidApp {
         }
         if self.animating() || self.export.is_some() || self.lib_state == LibState::Scanning {
             self.last_anim = now;
-            r = r.max(Redraw::Anim);
+            r = r.max(Redraw::Partial);
             if self.export.is_some() || self.lib_state == LibState::Scanning {
                 r = Redraw::Full;
             }
@@ -1948,11 +1996,8 @@ impl App for SidApp {
         self.last_anim = Instant::now();
     }
 
-    fn title(&self) -> String {
-        match &self.now {
-            Some(np) if !np.title.is_empty() => format!("{} - NIRUSID", np.title),
-            _ => "NIRUSID".into(),
-        }
+    fn title(&self) -> &str {
+        &self.title_text
     }
 
     fn wants_quit(&self) -> bool {
