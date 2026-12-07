@@ -12,9 +12,13 @@ The suite's key standard and look from NIRUKIT 0.6.0 (`nirukit::keys`,
   `F1` shows the keys. The mouse line of the old help is in the README.
 - `Ctrl+W` quits, like `q` and `Ctrl+Q`; `Ctrl+Q` and `Ctrl+W` now also quit
   from the search, settings and a name prompt.
-- All earlier keys keep working, `q` included. Alt with a letter and Shift
-  with Space no longer act as the bare key (they never were keys of their
-  own); Ctrl with Up or Down still moves in the playlist.
+- All earlier keys keep working, `q` included, with the same modifiers as
+  before (as hidden entries of the key table): Alt with a key acts as the
+  key, Shift with Space plays or pauses, Ctrl+Shift+S, Ctrl+Shift+F and
+  Ctrl+Shift+Q work like Ctrl+S, Ctrl+F and Ctrl+Q, Ctrl or Alt with Left
+  or Right seeks, Ctrl with Up or Down moves in the playlist, and Enter,
+  Backspace, Delete, Esc, F1 to F5 and the page keys act with any of Ctrl,
+  Alt and Shift.
 - HiDPI: the frame, the panels, text and the pixel font follow the suite's
   scale (`NIRU_UI_SCALE`, `ui_scale` in `~/.config/niruwm/appearance.toml`,
   else `Xft.dpi`); at scale 1 nothing changes.
