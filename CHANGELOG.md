@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (p5-kit2): 0.2.0
+# NIRUSID 0.2.0
 
 The suite's key standard and look from NIRUKIT 0.6.0 (`nirukit::keys`,
 `nirukit::look`); needs NIRUKIT 0.6.0.
