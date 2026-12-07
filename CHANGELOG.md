@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased (p5-kit2): 0.2.0
+
+The suite's key standard and look from NIRUKIT 0.6.0 (`nirukit::keys`,
+`nirukit::look`); needs NIRUKIT 0.6.0.
+
+- `?` and `F1` open the suite's help overlay with every key, drawn from the
+  same key table the keys are read from (so the help cannot drift from the
+  keys). It scrolls when the window is short; `Esc`, `?`, `F1`, `q` or a
+  click outside closes it. In the search and in a name prompt `?` types and
+  `F1` shows the keys. The mouse line of the old help is in the README.
+- `Ctrl+W` quits, like `q` and `Ctrl+Q`; `Ctrl+Q` and `Ctrl+W` now also quit
+  from the search, settings and a name prompt.
+- All earlier keys keep working, `q` included. Alt with a letter and Shift
+  with Space no longer act as the bare key (they never were keys of their
+  own); Ctrl with Up or Down still moves in the playlist.
+- HiDPI: the frame, the panels, text and the pixel font follow the suite's
+  scale (`NIRU_UI_SCALE`, `ui_scale` in `~/.config/niruwm/appearance.toml`,
+  else `Xft.dpi`); at scale 1 nothing changes.
+- Errors read "Could not save the playlist: REASON", "Could not export the
+  tune: REASON", "Could not play FILE: REASON".
+
 # NIRUSID 0.1.2
 
 - The window toolkit comes from NIRUKIT 0.2.0, the crate shared by the

@@ -69,7 +69,8 @@ The tunes in the tests are a few bytes of 6502 code written by hand for them.
 - **NIRUX look:** live theme colours, a C64 frame, an optional blocky 8x8
   pixel font in the style of the C64 character set (drawn for NIRUSID), or
   the C64's own blue colours instead of the theme.
-- Keyboard first, with mouse support; `?` or `F1` shows every key.
+- Keyboard first, with mouse support; `?` or `F1` shows every key, drawn
+  from the same table the keys are read from.
 - No work while hidden or paused: the window only draws while music plays
   and it is visible.
 
@@ -169,8 +170,9 @@ nirusid --version
 | `F2` | Settings |
 | `F3` / `F4` | Chip view on or off / pixel font on or off |
 | `F5` | Rescan the library |
-| `?` or `F1` | All keys |
-| `q` or `Ctrl+Q` | Quit |
+| `?` or `F1` | All keys (in the search and in a name `?` types, `F1` shows the keys) |
+| `Esc` | Close the top layer: the help, settings, a name, the search |
+| `q`, `Ctrl+Q` or `Ctrl+W` | Quit |
 
 The media keys work while the window has the focus and, through MPRIS,
 everywhere NIRUWM binds them to `playerctl`.

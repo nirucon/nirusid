@@ -92,6 +92,9 @@ pub struct Painter<'a> {
     pub body: Size,
     pub small: Size,
     pub petscii: bool,
+    /// Whole device pixels per pixel-font dot on a HiDPI screen (the
+    /// suite's scale, rounded down; 1 on a normal screen).
+    pub dot: i32,
 }
 
 impl Painter<'_> {
@@ -154,24 +157,27 @@ impl Painter<'_> {
     /// A label in the pixel font (`scale` pixels per dot) when it is on and
     /// has every character, else in the theme font, in a box 8 * scale high.
     pub fn label(&mut self, x: i32, y: i32, s: &str, scale: i32, color: u32) -> i32 {
+        let ps = scale * self.dot;
         if self.pixel(s) {
-            return pixfont::draw(self.cv, x, y, s, scale, color);
+            return pixfont::draw(self.cv, x, y, s, ps, color);
         }
         let size = if scale >= 2 { self.body } else { self.small };
-        let dy = (8 * scale - size.height) / 2;
+        let dy = (8 * ps - size.height) / 2;
         self.text.draw(self.cv, x, y + dy, s, size, color)
     }
     pub fn label_w(&mut self, s: &str, scale: i32) -> i32 {
+        let ps = scale * self.dot;
         if self.pixel(s) {
-            return pixfont::width(s, scale);
+            return pixfont::width(s, ps);
         }
         let size = if scale >= 2 { self.body } else { self.small };
         self.text.width(s, size)
     }
     /// Cut a label to `max` pixels.
     pub fn fit_label(&mut self, s: &str, scale: i32, max: i32) -> String {
+        let ps = scale * self.dot;
         if self.pixel(s) {
-            let n = (max / (8 * scale)).max(0) as usize;
+            let n = (max / (8 * ps)).max(0) as usize;
             if s.chars().count() <= n {
                 return s.to_string();
             }

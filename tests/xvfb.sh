@@ -182,6 +182,18 @@ if [ "$OGG" = 1 ]; then
     echo "nirux music ok"
 fi
 
+# The help overlay from the key table: F1 and ? open it, Esc and q close
+# it (q does not quit there).
+xdotool windowfocus --sync "$W"
+k F1
+wait_for 'trace|help|open'
+k Escape question
+[ "$(grep -c 'trace|help|open' "$SB/err")" -ge 2 ] || fail "? did not open the help"
+k q
+sleep 0.3
+kill -0 "$A" || fail "q in the help quit"
+echo "help ok"
+
 # Settings open and close.
 k F2 Escape
 # MPRIS on the private bus.

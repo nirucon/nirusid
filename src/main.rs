@@ -2,6 +2,7 @@
 mod app;
 mod draw;
 mod gui;
+mod keymap;
 
 use nirusid::config::Config;
 use std::path::PathBuf;

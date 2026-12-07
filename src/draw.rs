@@ -11,6 +11,7 @@ use crate::gui::canvas::Rect;
 use crate::gui::paint::{Colors, Painter};
 use crate::gui::shell::Frame;
 use crate::gui::theme::{blend, luminance};
+use nirukit::look::{px, pxf};
 use nirusid::config;
 use nirusid::player::{self, Snap, State, Status};
 use nirusid::songlengths::format_ms;
@@ -32,35 +33,37 @@ pub struct Layout {
 }
 
 pub fn layout(w: i32, h: i32, visuals: bool) -> Layout {
-    let b = if w < 700 { 6 } else { 12 };
+    // Every size is in logical pixels: times the suite's scale on a HiDPI
+    // screen, as they were at scale 1.
+    let b = if w < px(700) { px(6) } else { px(12) };
     let frame = Rect::new(0, 0, w, h);
     let inner = Rect::new(b, b, (w - 2 * b).max(1), (h - 2 * b).max(1));
-    let pad = 10;
+    let pad = px(10);
     let x = inner.x + pad;
     let cw = inner.w - 2 * pad;
-    let header = Rect::new(x, inner.y + 8, cw, 34);
-    let now = Rect::new(x, header.bottom() + 4, cw, 66);
-    let time = Rect::new(x + 190, now.y + 40, cw - 190, 24);
-    let footer = Rect::new(x, inner.bottom() - 26, cw, 22);
-    let vis_h = 36 + 6 + 156 + 6 + 58 + 6;
-    let room = footer.y - now.bottom() - 8;
-    let show = visuals && room - vis_h >= 130;
+    let header = Rect::new(x, inner.y + px(8), cw, px(34));
+    let now = Rect::new(x, header.bottom() + px(4), cw, px(66));
+    let time = Rect::new(x + px(190), now.y + px(40), cw - px(190), px(24));
+    let footer = Rect::new(x, inner.bottom() - px(26), cw, px(22));
+    let vis_h = px(36 + 6 + 156 + 6 + 58 + 6);
+    let room = footer.y - now.bottom() - px(8);
+    let show = visuals && room - vis_h >= px(130);
     let (raster, chips, roll, lower_top) = if show {
-        let r = Rect::new(x, now.bottom() + 6, cw, 36);
-        let c = Rect::new(x, r.bottom() + 6, cw, 156);
-        let p = Rect::new(x, c.bottom() + 6, cw, 58);
-        (Some(r), Some(c), Some(p), p.bottom() + 8)
+        let r = Rect::new(x, now.bottom() + px(6), cw, px(36));
+        let c = Rect::new(x, r.bottom() + px(6), cw, px(156));
+        let p = Rect::new(x, c.bottom() + px(6), cw, px(58));
+        (Some(r), Some(c), Some(p), p.bottom() + px(8))
     } else {
-        (None, None, None, now.bottom() + 8)
+        (None, None, None, now.bottom() + px(8))
     };
-    let lower_h = (footer.y - 6 - lower_top).max(20);
-    let side_w = if cw >= 760 { 180 } else { 0 };
-    let info_w = if cw >= 1000 { 320 } else { 0 };
+    let lower_h = (footer.y - px(6) - lower_top).max(px(20));
+    let side_w = if cw >= px(760) { px(180) } else { 0 };
+    let info_w = if cw >= px(1000) { px(320) } else { 0 };
     let side = (side_w > 0).then(|| Rect::new(x, lower_top, side_w, lower_h));
     let info = (info_w > 0).then(|| Rect::new(x + cw - info_w, lower_top, info_w, lower_h));
-    let lx = x + if side_w > 0 { side_w + 8 } else { 0 };
-    let lw = cw - (lx - x) - if info_w > 0 { info_w + 8 } else { 0 };
-    let list = Rect::new(lx, lower_top, lw.max(40), lower_h);
+    let lx = x + if side_w > 0 { side_w + px(8) } else { 0 };
+    let lw = cw - (lx - x) - if info_w > 0 { info_w + px(8) } else { 0 };
+    let list = Rect::new(lx, lower_top, lw.max(px(40)), lower_h);
     Layout {
         frame,
         inner,
@@ -129,9 +132,9 @@ impl SidApp {
     }
 
     /// The animated parts (time, raster, chips, roll): what a partial
-    /// redraw paints. None while an overlay covers them.
+    /// redraw paints. None while an overlay or the help covers them.
     pub fn anim_rects(&self, out: &mut Vec<Rect>) {
-        if self.overlay != Overlay::None {
+        if self.overlay != Overlay::None || self.help.open {
             return;
         }
         let lay = layout(self.win.0, self.win.1, self.cfg.visuals);
@@ -146,14 +149,16 @@ impl SidApp {
     /// whole rectangle, so a fresh tile needs nothing from the last frame.
     pub fn render(&mut self, f: &mut Frame) {
         let full = self.full_pass;
-        if !full && self.overlay != Overlay::None {
+        if !full && (self.overlay != Overlay::None || self.help.open) {
             return;
         }
         let tile = f.cv.clip();
         let touches = |r: Rect| !r.intersect(&tile).is_empty();
         let colors = self.colors(f);
-        let body = f.text.size(f.theme.font_px);
-        let small = f.text.size((f.theme.font_px * 0.86).round().max(9.0));
+        // HiDPI: the same sizes times the suite's scale (1 on a normal
+        // screen, so nothing changes there).
+        let body = f.text.size(pxf(f.theme.font_px));
+        let small = f.text.size(pxf((f.theme.font_px * 0.86).round().max(9.0)));
         let lay = layout(self.win.0, self.win.1, self.cfg.visuals);
         if self.frame_snap.is_none() {
             self.snapshot();
@@ -168,6 +173,7 @@ impl SidApp {
             body,
             small,
             petscii: self.cfg.petscii(),
+            dot: nirukit::look::scale().floor().max(1.0) as i32,
         };
         if full {
             p.fill(lay.frame, p.c.frame);
@@ -226,7 +232,7 @@ impl SidApp {
         let r = l.header;
         // The logo: pixel letters with a raster gradient, C64 style.
         let logo = "NIRUSID";
-        let scale = 3;
+        let scale = 3 * p.dot;
         let lw = crate::gui::pixfont::width(logo, scale);
         let ly = r.y + (r.h - 8 * scale) / 2 + 2;
         crate::gui::pixfont::draw(
@@ -1419,63 +1425,6 @@ impl SidApp {
     fn draw_overlay(&mut self, p: &mut Painter, l: &Layout) {
         match self.overlay.clone() {
             Overlay::None => {}
-            Overlay::Help => {
-                let r = self.overlay_box(p, l, 820, 560, "KEYS");
-                let keys: &[(&str, &str)] = &[
-                    ("Space, x, c", "play or pause; x restarts, c pauses"),
-                    ("v", "stop"),
-                    ("Enter", "play the selected tune, open a folder"),
-                    ("n b / p z", "next / previous tune"),
-                    ("] . / [ ,", "next / previous subtune"),
-                    ("Left Right", "seek 5 s (Shift: 30 s)"),
-                    ("+ -", "volume"),
-                    ("1 2 3", "mute voices of chip 1 (4-9: chips 2, 3)"),
-                    ("0", "all voices on"),
-                    ("k", "show the next chip (2SID, 3SID)"),
-                    ("m / t", "chip model 6581/8580 / clock PAL/NTSC"),
-                    ("r / s", "repeat off, all, one / shuffle"),
-                    ("Tab", "next view (Shift+Tab: previous)"),
-                    ("/ Ctrl+F", "search the whole library"),
-                    ("Backspace", "up one folder"),
-                    ("o", "sort by name, title, author, year"),
-                    ("g", "go to the playing tune"),
-                    ("a / A", "add the selected / playing tune to the playlist"),
-                    ("f", "favourite on or off"),
-                    ("Delete", "remove from the list"),
-                    ("Shift+Up Down", "move in the playlist"),
-                    ("Ctrl+S", "save the playlist under a name"),
-                    ("e / E", "export the subtune to WAV / FLAC"),
-                    ("F2", "settings (library folder, lengths, look)"),
-                    ("F3 / F4", "chip view on or off / pixel font on or off"),
-                    ("F5", "rescan the library"),
-                    ("? F1", "this help"),
-                    ("q Ctrl+Q", "quit"),
-                ];
-                let lh = p.small.height + 4;
-                let rows_per = ((r.h - 70) / lh).max(1) as usize;
-                let col_w = if keys.len() <= rows_per {
-                    r.w - 40
-                } else {
-                    (r.w - 40) / 2
-                };
-                for (i, (k, d)) in keys.iter().enumerate() {
-                    let col = (i / rows_per) as i32;
-                    if col > 1 {
-                        break;
-                    }
-                    let x = r.x + 16 + col * (col_w + 10);
-                    let y = r.y + 50 + (i % rows_per) as i32 * lh;
-                    p.small_text(x, y, k, p.c.accent);
-                    let d = p.fit_small(d, col_w - 120);
-                    p.small_text(x + 116, y, &d, p.c.fg);
-                }
-                p.small_text(
-                    r.x + 16,
-                    r.bottom() - p.small.height - 10,
-                    "Mouse: click to select, double-click to play, right-click adds to the playlist, click a voice to mute it.",
-                    p.c.muted,
-                );
-            }
             Overlay::Settings => {
                 let r =
                     self.overlay_box(p, l, 640, 60 + SETTINGS.len() as i32 * 26 + 30, "SETTINGS");

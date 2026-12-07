@@ -5,6 +5,9 @@ use crate::gui::shell::{self, App, Frame, KeyEv, Mouse, Redraw, Waker};
 use crate::gui::text::Text;
 use crate::gui::theme::Theme;
 use crate::gui::x::Pointer;
+use crate::keymap::{self, K};
+use nirukit::keys::{self, Help, Keymap};
+use nirukit::look;
 use nirusid::config::{self, Config, Repeat};
 use nirusid::engine::{LoadOpts, Roms};
 use nirusid::index::{self, Library, Sort};
@@ -103,7 +106,6 @@ pub enum PromptKind {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Overlay {
     None,
-    Help,
     Settings,
     Prompt(PromptKind, String),
 }
@@ -181,6 +183,9 @@ pub struct SidApp {
     pub audible: [bool; 9],
     pub chip_view: usize,
     pub overlay: Overlay,
+    /// The keys, and the help overlay drawn from them (`?`, `F1`).
+    pub keymap: Keymap<K>,
+    pub help: Help,
     pub settings_sel: usize,
     pub toast: Option<(String, Instant)>,
     pub visible: bool,
@@ -276,6 +281,8 @@ impl SidApp {
             audible: [true; 9],
             chip_view: 0,
             overlay: Overlay::None,
+            keymap: keymap::table(),
+            help: Help::default(),
             settings_sel: 0,
             toast: None,
             visible: true,
@@ -470,7 +477,7 @@ impl SidApp {
     fn save_cfg(&mut self) {
         if self.cfg_writable {
             if let Err(e) = self.cfg.save() {
-                self.toast(format!("could not save settings: {e}"));
+                self.toast(look::could_not("save the settings", &e.to_string()));
             }
         }
     }
@@ -708,14 +715,20 @@ impl SidApp {
             let data = match std::fs::read(&item.path) {
                 Ok(d) => d,
                 Err(e) => {
-                    self.toast(format!("{}: {e}", item.path.display()));
+                    self.toast(look::could_not(
+                        &format!("play {}", item.path.display()),
+                        &e.to_string(),
+                    ));
                     return;
                 }
             };
             let header = match Header::parse(&data) {
                 Ok(h) => h,
                 Err(e) => {
-                    self.toast(format!("{}: {e}", item.path.display()));
+                    self.toast(look::could_not(
+                        &format!("play {}", item.path.display()),
+                        &e.to_string(),
+                    ));
                     return;
                 }
             };
@@ -1033,7 +1046,7 @@ impl SidApp {
                 self.toast(format!("Saved playlist {n}"));
                 trace(&format!("saved|{n}"));
             }
-            Err(e) => self.toast(format!("Could not save: {e}")),
+            Err(e) => self.toast(look::could_not("save the playlist", &e.to_string())),
         }
     }
 
@@ -1334,10 +1347,6 @@ impl SidApp {
     fn key_overlay(&mut self, k: &KeyEv) -> bool {
         match self.overlay.clone() {
             Overlay::None => false,
-            Overlay::Help => {
-                self.overlay = Overlay::None;
-                true
-            }
             Overlay::Prompt(kind, mut text) => {
                 match k.sym {
                     0xff1b => self.overlay = Overlay::None,
@@ -1374,16 +1383,16 @@ impl SidApp {
         }
     }
 
-    fn key_list(&mut self, k: &KeyEv) -> bool {
+    fn key_list(&mut self, act: Option<K>) -> bool {
         let n = self.rows.len();
         let page = self.list_rows.max(1);
-        match k.sym {
-            0xff52 if !k.ctrl && !k.shift => self.sel = self.sel.saturating_sub(1),
-            0xff54 if !k.ctrl && !k.shift => self.sel = (self.sel + 1).min(n.saturating_sub(1)),
-            0xff55 => self.sel = self.sel.saturating_sub(page),
-            0xff56 => self.sel = (self.sel + page).min(n.saturating_sub(1)),
-            0xff50 => self.sel = 0,
-            0xff57 => self.sel = n.saturating_sub(1),
+        match act {
+            Some(K::Up) => self.sel = self.sel.saturating_sub(1),
+            Some(K::Down) => self.sel = (self.sel + 1).min(n.saturating_sub(1)),
+            Some(K::PageUp) => self.sel = self.sel.saturating_sub(page),
+            Some(K::PageDown) => self.sel = (self.sel + page).min(n.saturating_sub(1)),
+            Some(K::Home) => self.sel = 0,
+            Some(K::End) => self.sel = n.saturating_sub(1),
             _ => return false,
         }
         self.keep_visible();
@@ -1411,6 +1420,7 @@ impl SidApp {
             }
             _ => {}
         }
+        let act = self.keymap.lookup(k);
         if self.typing {
             match k.sym {
                 0xff1b => {
@@ -1433,7 +1443,7 @@ impl SidApp {
                     self.rebuild_rows();
                 }
                 0xff52 | 0xff54 | 0xff55 | 0xff56 => {
-                    self.key_list(k);
+                    self.key_list(act);
                 }
                 _ => {
                     if k.ctrl && k.sym == 0x75 {
@@ -1449,93 +1459,103 @@ impl SidApp {
             }
             return Redraw::Full;
         }
-        if self.key_list(k) {
+        if self.key_list(act) {
             return Redraw::Full;
         }
-        let ch = k.ch.unwrap_or('\0');
-        match (k.sym, ch) {
-            (0xff0d | 0xff8d, _) => {
-                let s = self.sel;
-                self.activate_row(s);
-            }
-            (0xff08, _) => self.go_up(),
-            (0xff09, _) => self.cycle_view(1),
-            (0xfe20, _) => self.cycle_view(-1),
-            (0xffbe, _) => self.overlay = Overlay::Help,
-            (0xffbf, _) => self.overlay = Overlay::Settings,
-            (0xffc0, _) => {
-                self.cfg.visuals = !self.cfg.visuals;
-                self.save_cfg();
-            }
-            (0xffc1, _) => {
-                self.setting_change(7, 1);
-            }
-            (0xffc2, _) => {
-                self.start_library(true);
-                self.toast("Rescanning the library");
-            }
-            (0xff51, _) => self.seek_by(if k.shift { -30_000 } else { -5_000 }),
-            (0xff53, _) => self.seek_by(if k.shift { 30_000 } else { 5_000 }),
-            (0xff52, _) if k.ctrl || k.shift => self.move_selected(-1),
-            (0xff54, _) if k.ctrl || k.shift => self.move_selected(1),
-            (0xffff, _) => self.remove_selected(),
-            _ if k.ctrl => match ch.to_ascii_lowercase() {
-                's' => self.overlay = Overlay::Prompt(PromptKind::SavePlaylist, String::new()),
-                'f' => {
-                    self.set_view(View::Search);
-                    self.typing = true;
+        let Some(act) = act else {
+            return Redraw::None;
+        };
+        match act {
+            // Shown by `key` before anything else; here for completeness.
+            K::Help => self.help.show(),
+            K::Close => {
+                if self.view == View::Search {
+                    self.set_view(View::Library);
                 }
-                'q' => self.quit = true,
-                _ => return Redraw::None,
-            },
-            (_, '?') => self.overlay = Overlay::Help,
-            (_, '/') => {
+            }
+            K::Quit => self.quit = true,
+            K::Find => {
                 self.set_view(View::Search);
                 self.typing = true;
             }
-            (_, ' ') | (_, 'x') | (_, 'c') => {
-                if ch == 'x' && lock_status(&self.player).state == State::Playing {
+            K::Play => {
+                let s = self.sel;
+                self.activate_row(s);
+            }
+            K::Parent => self.go_up(),
+            K::NextView => self.cycle_view(1),
+            K::PrevView => self.cycle_view(-1),
+            K::Settings => self.overlay = Overlay::Settings,
+            K::ChipView => {
+                self.cfg.visuals = !self.cfg.visuals;
+                self.save_cfg();
+            }
+            K::PixelFont => {
+                self.setting_change(7, 1);
+            }
+            K::Rescan => {
+                self.start_library(true);
+                self.toast("Rescanning the library");
+            }
+            K::Seek | K::SeekLong => {
+                let ms = if act == K::SeekLong { 30_000 } else { 5_000 };
+                self.seek_by(if k.sym == keys::sym::LEFT { -ms } else { ms });
+            }
+            K::MoveUp => self.move_selected(-1),
+            K::MoveDown => self.move_selected(1),
+            K::Remove => self.remove_selected(),
+            K::SavePlaylist => {
+                self.overlay = Overlay::Prompt(PromptKind::SavePlaylist, String::new())
+            }
+            K::PlayPause => self.toggle(),
+            K::Restart => {
+                if lock_status(&self.player).state == State::Playing {
                     // Winamp's X restarts the tune.
                     self.seek_to(0);
-                } else if ch == 'c' {
-                    self.player.send(Cmd::Pause);
                 } else {
                     self.toggle();
                 }
             }
-            (_, 'v') => {
+            K::Pause => self.player.send(Cmd::Pause),
+            K::Stop => {
                 self.player.send(Cmd::Stop);
                 trace("stop");
             }
-            (_, 'n') | (_, 'b') => {
+            K::NextTune => {
                 self.next_tune(1, true);
             }
-            (_, 'p') | (_, 'z') => {
+            K::PrevTune => {
                 self.next_tune(-1, true);
             }
-            (_, ']') | (_, '.') => self.subtune(1),
-            (_, '[') | (_, ',') => self.subtune(-1),
-            (_, '+') | (_, '=') => self.set_volume(self.cfg.volume as i32 + 5),
-            (_, '-') => self.set_volume(self.cfg.volume as i32 - 5),
-            (_, '1'..='9') => self.toggle_mute(ch as usize - '1' as usize),
-            (_, '0') => self.unmute_all(),
-            (_, 'm') => {
+            K::NextSub => self.subtune(1),
+            K::PrevSub => self.subtune(-1),
+            K::Volume => {
+                let d = if k.ch == Some('-') { -5 } else { 5 };
+                self.set_volume(self.cfg.volume as i32 + d);
+            }
+            K::Mute => {
+                if let Some(d) = k.ch.and_then(|c| c.to_digit(10)).filter(|d| *d >= 1) {
+                    self.toggle_mute(d as usize - 1);
+                }
+            }
+            K::AllVoices => self.unmute_all(),
+            K::Model => {
                 self.cfg.chip_model = self.cfg.chip_model.next();
                 self.toast(format!("Chip model: {}", self.cfg.chip_model.label()));
                 trace(&format!("model|{}", self.cfg.chip_model.label()));
                 self.apply_opts();
             }
-            (_, 't') => {
+            K::Clock => {
                 self.cfg.clock = self.cfg.clock.next();
                 self.toast(format!("Clock: {}", self.cfg.clock.label()));
                 self.apply_opts();
             }
-            (_, 'r') => {
+            K::Repeat => {
                 self.cfg.repeat = self.cfg.repeat.next();
                 self.toast(format!("Repeat {}", self.cfg.repeat.label()));
                 self.save_cfg();
             }
-            (_, 's') => {
+            K::Shuffle => {
                 self.cfg.shuffle = !self.cfg.shuffle;
                 self.toast(if self.cfg.shuffle {
                     "Shuffle on"
@@ -1544,28 +1564,21 @@ impl SidApp {
                 });
                 self.save_cfg();
             }
-            (_, 'f') => self.toggle_favourite(),
-            (_, 'a') => self.add_to_playlist(false),
-            (_, 'A') => self.add_to_playlist(true),
-            (_, 'o') => {
+            K::Favourite => self.toggle_favourite(),
+            K::Add => self.add_to_playlist(false),
+            K::AddPlaying => self.add_to_playlist(true),
+            K::Sort => {
                 self.sort = self.sort.next();
                 self.toast(format!("Sorted by {}", self.sort.label()));
                 self.rebuild_rows();
             }
-            (_, 'e') => self.export(false),
-            (_, 'E') => self.export(true),
-            (_, 'g') => self.goto_current(),
-            (_, 'k') => {
+            K::Export => self.export(k.ch == Some('E')),
+            K::Goto => self.goto_current(),
+            K::NextChip => {
                 let chips = lock_status(&self.player).chips.max(1);
                 self.chip_view = (self.chip_view + 1) % chips;
             }
-            (_, 'q') => self.quit = true,
-            (0xff1b, _) => {
-                if self.view == View::Search {
-                    self.set_view(View::Library);
-                }
-            }
-            _ => return Redraw::None,
+            K::Up | K::Down | K::PageUp | K::PageDown | K::Home | K::End => {}
         }
         Redraw::Full
     }
@@ -1618,7 +1631,7 @@ impl SidApp {
                 self.apply_opts();
             }
             Hit::Volume => {}
-            Hit::Help => self.overlay = Overlay::Help,
+            Hit::Help => self.help.show(),
             Hit::Setting(i) => {
                 self.settings_sel = i;
                 self.setting_change(i, 1);
@@ -1686,6 +1699,12 @@ impl App for SidApp {
 
     fn paint(&mut self, f: &mut Frame) {
         self.render(f);
+        // The help overlay goes over everything, in full redraws only (the
+        // animated parts stand still while it is open).
+        if self.full_pass {
+            let area = Rect::new(0, 0, self.win.0, self.win.1);
+            self.help.paint(f, area, "NIRUSID keys", &self.keymap);
+        }
     }
 
     fn resize(&mut self, w: i32, h: i32) {
@@ -1701,6 +1720,23 @@ impl App for SidApp {
     }
 
     fn key(&mut self, k: &KeyEv) -> Redraw {
+        // The help overlay holds every key while it is open.
+        if self.help.key(k) {
+            return Redraw::Full;
+        }
+        // `?` types where text is typed (the search, a name); F1 always
+        // shows the keys. Ctrl+Q and Ctrl+W quit from anywhere.
+        let act = self.keymap.lookup(k);
+        let typing = self.typing || matches!(self.overlay, Overlay::Prompt(..));
+        if act == Some(K::Help) && (k.ch != Some('?') || !typing) {
+            self.help.show();
+            trace("help|open");
+            return Redraw::Full;
+        }
+        if act == Some(K::Quit) && k.ctrl {
+            self.quit = true;
+            return Redraw::Full;
+        }
         if self.key_overlay(k) {
             return Redraw::Full;
         }
@@ -1713,6 +1749,9 @@ impl App for SidApp {
     fn mouse(&mut self, m: Mouse) -> Redraw {
         match m {
             Mouse::Press { x, y, button } => {
+                if self.help.mouse(m) {
+                    return Redraw::Full;
+                }
                 if button == 1 {
                     self.button1 = true;
                 }
@@ -1903,7 +1942,7 @@ impl App for SidApp {
                             trace(&format!("exported|{}", p.display()));
                             self.toast(format!("Exported {}", config::tilde(&p)))
                         }
-                        Err(e) => self.toast(format!("Export failed: {e}")),
+                        Err(e) => self.toast(look::could_not("export the tune", &e)),
                     }
                     Redraw::Full
                 }
